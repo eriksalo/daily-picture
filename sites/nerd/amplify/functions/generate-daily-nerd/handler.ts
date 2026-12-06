@@ -5,7 +5,6 @@ import { GoogleGenAI } from '@google/genai';
 import { Jimp } from 'jimp';
 import {
   getNerdSelectionPrompt,
-  getGrayscaleImagePrompt,
   getColorImagePrompt,
   type NerdSelection,
 } from './prompts.js';
@@ -13,6 +12,7 @@ import {
 const s3 = new S3Client();
 const lambdaClient = new LambdaClient();
 
+const IMAGE_MODEL = 'gemini-3.1-flash-lite-image';
 const USED_KEY = 'state/used-nerds.json';
 
 async function withRetry<T>(fn: () => Promise<T>, label: string, maxRetries = 3): Promise<T> {
@@ -144,71 +144,40 @@ export const handler = async (event?: APIGatewayProxyEventV2): Promise<void | AP
 
     console.log(`Selected: ${nerd.name}`);
 
-    const grayscalePrompt = getGrayscaleImagePrompt(nerd.image_prompt, nerd.name, nerd.overlay_fact);
-    const grayscaleResponse = await withRetry(() => ai.models.generateContent({
-      model: 'gemini-3.1-flash-image-preview',
-      contents: grayscalePrompt,
+    // Colour only: one render per day. The 960x540 default variant is a resize
+    // of the same image, not a second (grayscale) generation.
+    const colorPrompt = getColorImagePrompt(nerd.image_prompt, nerd.name, nerd.overlay_fact);
+    const colorResponse = await withRetry(() => ai.models.generateContent({
+      model: IMAGE_MODEL,
+      contents: colorPrompt,
       config: {
         responseModalities: ['IMAGE'],
         imageConfig: { aspectRatio: '16:9' },
       },
-    }), 'grayscale image');
+    }), 'color image');
 
-    const grayParts = grayscaleResponse.candidates?.[0]?.content?.parts ?? [];
-    const grayImagePart = grayParts.find((p: any) => p.inlineData?.mimeType?.startsWith('image/'));
-    if (!grayImagePart?.inlineData?.data) throw new Error('Gemini returned no grayscale image data');
+    const colorParts = colorResponse.candidates?.[0]?.content?.parts ?? [];
+    const colorImagePart = colorParts.find((p: any) => p.inlineData?.mimeType?.startsWith('image/'));
+    if (!colorImagePart?.inlineData?.data) throw new Error('Gemini returned no color image data');
+    const colorBuffer = Buffer.from(colorImagePart.inlineData.data, 'base64');
 
-    const grayBuffer = Buffer.from(grayImagePart.inlineData.data, 'base64');
-    const grayImage = await Jimp.read(grayBuffer);
-    grayImage.cover({ w: 960, h: 540 });
-    const grayJpeg = await grayImage.getBuffer('image/jpeg', { quality: 85 });
-
-    const imageKey = `images/${dateStr}/image.jpg`;
-    await s3.send(new PutObjectCommand({
-      Bucket: bucketName,
-      Key: imageKey,
-      Body: grayJpeg,
-      ContentType: 'image/jpeg',
-      CacheControl: 'public, max-age=86400',
-    }));
-    console.log(`Uploaded: ${imageKey}`);
-
-    let frameoImageKey: string | undefined;
-    try {
-      const colorPrompt = getColorImagePrompt(nerd.image_prompt, nerd.name, nerd.overlay_fact);
-      const colorResponse = await withRetry(() => ai.models.generateContent({
-        model: 'gemini-3.1-flash-image-preview',
-        contents: colorPrompt,
-        config: {
-          responseModalities: ['TEXT', 'IMAGE'],
-          imageConfig: { aspectRatio: '16:9' },
-        },
-      }), 'color image');
-
-      const colorParts = colorResponse.candidates?.[0]?.content?.parts ?? [];
-      const colorImagePart = colorParts.find((p: any) => p.inlineData?.mimeType?.startsWith('image/'));
-
-      if (colorImagePart?.inlineData?.data) {
-        const colorBuffer = Buffer.from(colorImagePart.inlineData.data, 'base64');
-        const colorImage = await Jimp.read(colorBuffer);
-        colorImage.cover({ w: 1280, h: 800 });
-        const frameoBuffer = await colorImage.getBuffer('image/jpeg', { quality: 90 });
-
-        frameoImageKey = `images/${dateStr}/image-frameo.jpg`;
-        await s3.send(new PutObjectCommand({
-          Bucket: bucketName,
-          Key: frameoImageKey,
-          Body: frameoBuffer,
-          ContentType: 'image/jpeg',
-          CacheControl: 'public, max-age=86400',
-        }));
-        console.log(`Uploaded: ${frameoImageKey}`);
-      } else {
-        console.warn('Gemini returned no color image data — skipping Frameo variant');
-      }
-    } catch (colorErr) {
-      console.error('Color image generation failed (continuing without Frameo variant):', colorErr);
+    const variants = [
+      { key: `images/${dateStr}/image.jpg`, w: 960, h: 540, quality: 85 },
+      { key: `images/${dateStr}/image-frameo.jpg`, w: 1280, h: 800, quality: 90 },
+    ];
+    for (const variant of variants) {
+      const image = await Jimp.read(colorBuffer);
+      image.cover({ w: variant.w, h: variant.h });
+      await s3.send(new PutObjectCommand({
+        Bucket: bucketName,
+        Key: variant.key,
+        Body: await image.getBuffer('image/jpeg', { quality: variant.quality }),
+        ContentType: 'image/jpeg',
+        CacheControl: 'public, max-age=86400',
+      }));
+      console.log(`Uploaded: ${variant.key}`);
     }
+    const frameoImageKey = `images/${dateStr}/image-frameo.jpg`;
 
     const metadata = {
       date: dateStr,
