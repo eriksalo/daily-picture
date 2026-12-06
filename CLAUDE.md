@@ -93,7 +93,13 @@ Push to GitHub triggers Amplify Hosting builds. `amplify.yml` uses the `applicat
 
 **Image pipeline**: Gemini 3 Flash Preview selects the day's subject (JSON mode with responseSchema) -> Nano Banana 2 (`gemini-3.1-flash-image-preview`) generates grayscale 16:9 image -> jimp resizes to 960x540 -> then generates color 16:9 -> jimp resizes to 1280x800 -> both to S3. Text overlay (date + title) is baked into the image by the AI model via prompt.
 
-**Since 2026-12-06 (cost cut after the Gemini prepaid credits ran out):** only `dog` and `nerd` still generate. They make ONE colour render a day on `gemini-3.1-flash-lite-image`; `image.jpg` (960x540) is a jimp resize of that same render, not a second grayscale generation. `daily` and `insect` have no schedule in `resource.ts` and their live EventBridge Scheduler schedules are DISABLED (as are the `dailybugframeo` and `dailysite` sandbox stacks, which have no source here); their handlers still describe the old two-render pipeline below. The M5Paper now reads `nerd` and the Paper Color reads `dog`.
+**Since 2026-12-06 (cost cut after the Gemini prepaid credits ran out):** every site that still generates makes ONE render a day on `gemini-3.1-flash-lite-image`, and the pipeline described above is history.
+
+- `dog`, `nerd`: one colour render with the caption baked in. `image-frameo.jpg` (1280x800) and `image.jpg` (960x540) are both jimp resizes of it.
+- `insect`: one text-free Spectra 6 render for the M5Stack Paper Color, the only display on that site. `image-papercolor.png` is the dithered panel image; `image.jpg` is the same render undithered. No grayscale and no Frameo variant.
+- `daily`: stopped. No schedule in `resource.ts`, and its live EventBridge Scheduler schedule is DISABLED (as are the `dailybugframeo` and `dailysite` sandbox stacks, which have no source here).
+
+Frames: M5Paper reads `nerd`, Paper Color reads `insect`.
 
 **S3 layout** (each site has its own bucket):
 ```

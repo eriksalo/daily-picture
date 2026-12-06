@@ -5,8 +5,6 @@ import { GoogleGenAI } from '@google/genai';
 import { Jimp } from 'jimp';
 import {
   getInsectSelectionPrompt,
-  getGrayscaleImagePrompt,
-  getColorImagePrompt,
   getSpectra6ImagePrompt,
   type InsectSelection,
 } from './prompts.js';
@@ -15,6 +13,7 @@ import { toSpectra6Png } from './spectra6.js';
 const s3 = new S3Client();
 const lambdaClient = new LambdaClient();
 
+const IMAGE_MODEL = 'gemini-3.1-flash-lite-image';
 const USED_KEY = 'state/used-insects.json';
 
 async function withRetry<T>(fn: () => Promise<T>, label: string, maxRetries = 3): Promise<T> {
@@ -147,116 +146,54 @@ export const handler = async (event?: APIGatewayProxyEventV2): Promise<void | AP
 
     console.log(`Selected: ${insect.common_name} (${insect.scientific_name})`);
 
-    // Grayscale (e-ink 960x540)
-    const grayscalePrompt = getGrayscaleImagePrompt(insect.image_prompt, insect.common_name, insect.overlay_fact);
-    const grayscaleResponse = await withRetry(() => ai.models.generateContent({
-      model: 'gemini-3.1-flash-image-preview',
-      contents: grayscalePrompt,
+    // One render a day, made for the M5Stack Paper Color (600x400 Spectra 6
+    // e-ink), which is the only display on this site. The panel has a
+    // six-colour gamut and a photoreal macro shot dithers into speckle on it,
+    // so the prompt asks for flat poster art in those colours. The artwork is
+    // text-free and sized to the panel's 600x338 image area, because the
+    // firmware draws its own caption band.
+    const spectraPrompt = getSpectra6ImagePrompt(insect.image_prompt, insect.common_name);
+    const spectraResponse = await withRetry(() => ai.models.generateContent({
+      model: IMAGE_MODEL,
+      contents: spectraPrompt,
       config: {
         responseModalities: ['IMAGE'],
         imageConfig: { aspectRatio: '16:9' },
       },
-    }), 'grayscale image');
+    }), 'papercolor image');
 
-    const grayParts = grayscaleResponse.candidates?.[0]?.content?.parts ?? [];
-    const grayImagePart = grayParts.find((p: any) => p.inlineData?.mimeType?.startsWith('image/'));
-    if (!grayImagePart?.inlineData?.data) throw new Error('Gemini returned no grayscale image data');
+    const spectraParts = spectraResponse.candidates?.[0]?.content?.parts ?? [];
+    const spectraImagePart = spectraParts.find((p: any) => p.inlineData?.mimeType?.startsWith('image/'));
+    if (!spectraImagePart?.inlineData?.data) throw new Error('Gemini returned no papercolor image data');
+    const spectraBuffer = Buffer.from(spectraImagePart.inlineData.data, 'base64');
 
-    const grayBuffer = Buffer.from(grayImagePart.inlineData.data, 'base64');
-    const grayImage = await Jimp.read(grayBuffer);
-    grayImage.cover({ w: 960, h: 540 });
-    const grayJpeg = await grayImage.getBuffer('image/jpeg', { quality: 85 });
+    // PNG, not JPEG: this image is dithered to the panel's exact six colours,
+    // and JPEG would smear it back off-palette.
+    const papercolorPng = await toSpectra6Png(spectraBuffer);
+    const papercolorImageKey = `images/${dateStr}/image-papercolor.png`;
+    await s3.send(new PutObjectCommand({
+      Bucket: bucketName,
+      Key: papercolorImageKey,
+      Body: papercolorPng,
+      ContentType: 'image/png',
+      CacheControl: 'public, max-age=86400',
+    }));
+    console.log(`Uploaded: ${papercolorImageKey} (${papercolorPng.length} bytes)`);
 
+    // The default variant is the same render, undithered. display-api looks
+    // for image.jpg to decide whether a day exists at all, and the website
+    // shows it; neither is worth a second generation.
+    const defaultImage = await Jimp.read(spectraBuffer);
+    defaultImage.cover({ w: 960, h: 540 });
     const imageKey = `images/${dateStr}/image.jpg`;
     await s3.send(new PutObjectCommand({
       Bucket: bucketName,
       Key: imageKey,
-      Body: grayJpeg,
+      Body: await defaultImage.getBuffer('image/jpeg', { quality: 85 }),
       ContentType: 'image/jpeg',
       CacheControl: 'public, max-age=86400',
     }));
     console.log(`Uploaded: ${imageKey}`);
-
-    // Color (Frameo 1280x800)
-    let frameoImageKey: string | undefined;
-    try {
-      const colorPrompt = getColorImagePrompt(insect.image_prompt, insect.common_name, insect.overlay_fact);
-      const colorResponse = await withRetry(() => ai.models.generateContent({
-        model: 'gemini-3.1-flash-image-preview',
-        contents: colorPrompt,
-        config: {
-          responseModalities: ['TEXT', 'IMAGE'],
-          imageConfig: { aspectRatio: '16:9' },
-        },
-      }), 'color image');
-
-      const colorParts = colorResponse.candidates?.[0]?.content?.parts ?? [];
-      const colorImagePart = colorParts.find((p: any) => p.inlineData?.mimeType?.startsWith('image/'));
-
-      if (colorImagePart?.inlineData?.data) {
-        const colorBuffer = Buffer.from(colorImagePart.inlineData.data, 'base64');
-        const colorImage = await Jimp.read(colorBuffer);
-        colorImage.cover({ w: 1280, h: 800 });
-        const frameoBuffer = await colorImage.getBuffer('image/jpeg', { quality: 90 });
-
-        frameoImageKey = `images/${dateStr}/image-frameo.jpg`;
-        await s3.send(new PutObjectCommand({
-          Bucket: bucketName,
-          Key: frameoImageKey,
-          Body: frameoBuffer,
-          ContentType: 'image/jpeg',
-          CacheControl: 'public, max-age=86400',
-        }));
-        console.log(`Uploaded: ${frameoImageKey}`);
-      } else {
-        console.warn('Gemini returned no color image data — skipping Frameo variant');
-      }
-    } catch (colorErr) {
-      console.error('Color image generation failed (continuing without Frameo variant):', colorErr);
-    }
-
-    // Paper Color (M5Stack, 600x400 Spectra 6 e-ink)
-    //
-    // Rendered from its own prompt rather than reusing the Frameo image: this
-    // panel has a six-colour gamut, and a photoreal macro shot dithers into
-    // speckle on it. The artwork is also text-free and sized to the panel's
-    // 600x338 image area, because the firmware draws its own caption band.
-    let papercolorImageKey: string | undefined;
-    try {
-      const spectraPrompt = getSpectra6ImagePrompt(insect.image_prompt, insect.common_name);
-      const spectraResponse = await withRetry(() => ai.models.generateContent({
-        model: 'gemini-3.1-flash-image-preview',
-        contents: spectraPrompt,
-        config: {
-          responseModalities: ['IMAGE'],
-          imageConfig: { aspectRatio: '16:9' },
-        },
-      }), 'papercolor image');
-
-      const spectraParts = spectraResponse.candidates?.[0]?.content?.parts ?? [];
-      const spectraImagePart = spectraParts.find((p: any) => p.inlineData?.mimeType?.startsWith('image/'));
-
-      if (spectraImagePart?.inlineData?.data) {
-        const spectraBuffer = Buffer.from(spectraImagePart.inlineData.data, 'base64');
-        const papercolorPng = await toSpectra6Png(spectraBuffer);
-
-        // PNG, not JPEG: this image is already dithered to the panel's exact
-        // six colours, and JPEG would smear it back off-palette.
-        papercolorImageKey = `images/${dateStr}/image-papercolor.png`;
-        await s3.send(new PutObjectCommand({
-          Bucket: bucketName,
-          Key: papercolorImageKey,
-          Body: papercolorPng,
-          ContentType: 'image/png',
-          CacheControl: 'public, max-age=86400',
-        }));
-        console.log(`Uploaded: ${papercolorImageKey} (${papercolorPng.length} bytes)`);
-      } else {
-        console.warn('Gemini returned no papercolor image data - skipping Paper Color variant');
-      }
-    } catch (spectraErr) {
-      console.error('Paper Color image generation failed (continuing without it):', spectraErr);
-    }
 
     const metadata = {
       date: dateStr,
@@ -267,7 +204,6 @@ export const handler = async (event?: APIGatewayProxyEventV2): Promise<void | AP
       habitat: insect.habitat,
       fun_facts: insect.fun_facts,
       overlay_fact: insect.overlay_fact,
-      frameo_image_key: frameoImageKey,
       papercolor_image_key: papercolorImageKey,
       generated_at: new Date().toISOString(),
     };
