@@ -10,7 +10,7 @@ interface DisplayResponse {
 }
 
 // API Gateway endpoint (separate from Amplify Hosting)
-const API_BASE = 'https://wets9esbwj.execute-api.us-east-1.amazonaws.com';
+const API_BASE = 'https://xx8d9x5rwh.execute-api.us-east-1.amazonaws.com';
 const API_URL = `${API_BASE}/api/display`;
 const GENERATE_URL = `${API_BASE}/api/generate`;
 

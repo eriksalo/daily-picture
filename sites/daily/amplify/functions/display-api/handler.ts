@@ -40,7 +40,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<APIGateway
 
   // Get metadata
   const metadataKey = `images/${dateStr}/metadata.json`;
-  let metadata = { date: dateStr, year: 0, title: '', description: '', style: 'art_deco' };
+  let metadata = { date: dateStr, year: 0, title: '', description: '', style: 'art_deco', generated_at: '' };
 
   try {
     const metadataObj = await s3.send(new GetObjectCommand({
@@ -81,6 +81,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<APIGateway
       event_title: metadata.title,
       event_description: metadata.description,
       style: metadata.style,
+      generated_at: metadata.generated_at ?? '',
       refresh_rate: 86400,
     }),
   };

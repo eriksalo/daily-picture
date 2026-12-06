@@ -97,9 +97,9 @@ Push to GitHub triggers Amplify Hosting builds. `amplify.yml` uses the `applicat
 
 - `dog`, `nerd`: one colour render with the caption baked in. `image-frameo.jpg` (1280x800) and `image.jpg` (960x540) are both jimp resizes of it.
 - `insect`: one text-free Spectra 6 render for the M5Stack Paper Color, the only display on that site. `image-papercolor.png` is the dithered panel image; `image.jpg` is the same render undithered. No grayscale and no Frameo variant.
-- `daily`: stopped. No schedule in `resource.ts`, and its live EventBridge Scheduler schedule is DISABLED (as are the `dailybugframeo` and `dailysite` sandbox stacks, which have no source here).
+- `daily`: one grayscale render with the date and title baked in, for the M5Paper, the only display on that site. `image.jpg` only; no Frameo variant. `sites/daily` deploys to the `dailysite` sandbox stack (API `xx8d9x5rwh`). The older `dailypicture` stack (API `wets9esbwj`) and `dailybugframeo` have no source here and their schedules are DISABLED.
 
-Frames: M5Paper reads `nerd`, Paper Color reads `insect`.
+Frames: M5Paper reads `daily`, Paper Color reads `insect`. Nothing reads `dog` or `nerd` from this repo's frames; they serve the Frameo kiosks.
 
 **S3 layout** (each site has its own bucket):
 ```

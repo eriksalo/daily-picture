@@ -3,8 +3,7 @@ import { defineFunction, secret } from '@aws-amplify/backend';
 export const generateDailyImage = defineFunction({
   name: 'generate-daily-image',
   entry: './handler.ts',
-  // Daily generation stopped 2026-12-06 (only dog and nerd still generate).
-  // Restore to resume: schedule: ['0 10 * * ? *'],
+  schedule: ['0 10 * * ? *'], // Daily at 10:00 UTC (3:00 AM MST)
   timeoutSeconds: 120,
   memoryMB: 1024,
   runtime: 20,

@@ -1,10 +1,12 @@
-// Daily image generation Lambda — Gemini 3 Flash + Nano Banana 2
+// Daily image generation Lambda — Gemini 3 Flash picks the event, Flash Lite Image draws it
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
 import { GoogleGenAI } from '@google/genai';
 import { Jimp } from 'jimp';
-import { getEventSelectionPrompt, getImageGenerationPrompt, getColorImageGenerationPrompt, monthName } from './prompts.js';
+import { getEventSelectionPrompt, getImageGenerationPrompt, monthName } from './prompts.js';
+
+const IMAGE_MODEL = 'gemini-3.1-flash-lite-image';
 
 const s3 = new S3Client();
 const lambdaClient = new LambdaClient();
@@ -101,11 +103,12 @@ export const handler = async (event?: APIGatewayProxyEventV2): Promise<void | AP
     }
 
 
-    // Step 2: Generate image with Nano Banana 2 (native 16:9)
+    // Step 2: The day's one render - grayscale, for the M5Paper e-ink frame,
+    // which is the only display on this site (native 16:9).
     const dateLabel = `${monthName(month)} ${day}`;
     const imagePrompt = getImageGenerationPrompt(historicalEvent.image_prompt, style, dateLabel, historicalEvent.title);
     const imageResponse = await ai.models.generateContent({
-      model: 'gemini-3.1-flash-image-preview',
+      model: IMAGE_MODEL,
       contents: imagePrompt,
       config: {
         responseModalities: ['IMAGE'],
@@ -140,59 +143,6 @@ export const handler = async (event?: APIGatewayProxyEventV2): Promise<void | AP
     }));
     console.log(`Uploaded: ${imageKey}`);
 
-    // Step 4: Generate color image for Frameo frame (same event, color style)
-    let frameoImageKey: string | undefined;
-    try {
-      const colorPrompt = getColorImageGenerationPrompt(historicalEvent.image_prompt, style, dateLabel, historicalEvent.title, historicalEvent.year);
-      const colorResponse = await ai.models.generateContent({
-        model: 'gemini-3.1-flash-image-preview',
-        contents: colorPrompt,
-        config: {
-          responseModalities: ['TEXT', 'IMAGE'],
-          imageConfig: {
-            aspectRatio: '16:9',
-          },
-        },
-      });
-
-      const candidate = colorResponse.candidates?.[0];
-      console.log('Color generation response:', JSON.stringify({
-        finishReason: candidate?.finishReason,
-        safetyRatings: candidate?.safetyRatings,
-        partsCount: candidate?.content?.parts?.length,
-        partTypes: candidate?.content?.parts?.map((p: any) => p.inlineData ? `image/${p.inlineData.mimeType}` : p.text ? `text(${p.text.length})` : 'unknown'),
-      }));
-
-      const colorParts = candidate?.content?.parts ?? [];
-      const colorImagePart = colorParts.find((p: any) => p.inlineData?.mimeType?.startsWith('image/'));
-
-      if (colorImagePart?.inlineData?.data) {
-        const colorBuffer = Buffer.from(colorImagePart.inlineData.data, 'base64');
-        console.log(`Gemini color image: ${colorBuffer.length} bytes`);
-
-        // Step 5: Resize to 1280x800 (Frameo resolution) — 16:9 source cropped to 16:10
-        const colorImage = await Jimp.read(colorBuffer);
-        colorImage.cover({ w: 1280, h: 800 });
-        const frameoBuffer = await colorImage.getBuffer('image/jpeg', { quality: 90 });
-        console.log(`Resized to 1280x800 JPEG: ${frameoBuffer.length} bytes`);
-
-        // Step 6: Upload Frameo image
-        frameoImageKey = `images/${dateStr}/image-frameo.jpg`;
-        await s3.send(new PutObjectCommand({
-          Bucket: bucketName,
-          Key: frameoImageKey,
-          Body: frameoBuffer,
-          ContentType: 'image/jpeg',
-          CacheControl: 'public, max-age=86400',
-        }));
-        console.log(`Uploaded: ${frameoImageKey}`);
-      } else {
-        console.warn('Gemini returned no color image data — skipping Frameo variant');
-      }
-    } catch (colorErr) {
-      console.error('Color image generation failed (continuing without Frameo variant):', colorErr);
-    }
-
     // Upload metadata
     const metadata = {
       date: dateStr,
@@ -200,7 +150,6 @@ export const handler = async (event?: APIGatewayProxyEventV2): Promise<void | AP
       title: historicalEvent.title,
       description: historicalEvent.description,
       style,
-      frameo_image_key: frameoImageKey,
       generated_at: new Date().toISOString(),
     };
 
