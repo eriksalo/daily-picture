@@ -12,6 +12,10 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<APIGateway
   const isFrameo = device === 'frameo';
   const isPaperColor = device === 'papercolor';
   console.log(`Request from device ${deviceId}${device ? ` (${device})` : ''}`);
+  const h = event.headers ?? {};
+  // One line per frame wake: the only battery record there is, since the
+  // frames have no usable serial console in the field.
+  console.log(`Telemetry ${deviceId} battery=${h['x-battery-voltage'] ?? '?'}V fw=${h['x-firmware-version'] ?? '?'} rssi=${h['x-wifi-rssi'] ?? '?'} ${h['x-diag'] ?? ''}`);
 
   const today = new Date().toISOString().split('T')[0]!;
   const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0]!;
