@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daily Painting</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Daily Painting</h1>
+      <p class="subtitle">A famous painting every day</p>
+    </header>
+
+    <div id="loading" class="loading">Loading today's painting...</div>
+
+    <div id="content" class="content" hidden>
+      <div class="image-container">
+        <img id="daily-image" alt="Today's painting" />
+      </div>
+      <div class="event-info">
+        <h2 id="title"></h2>
+        <p id="byline" class="event-date"></p>
+        <p><a id="source" href="#" rel="noopener">Source on Wikimedia Commons</a></p>
+      </div>
+      <div class="controls">
+        <button id="generate-btn" class="btn">Pick Another Painting</button>
+        <p id="generate-status" class="generate-status"></p>
+      </div>
+    </div>
+
+    <div id="error" class="error" hidden>
+      <p>No painting picked yet.</p>
+      <div class="controls">
+        <button id="generate-btn-error" class="btn">Pick Today's Painting</button>
+        <p id="generate-status-error" class="generate-status"></p>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <p>Public-domain paintings from Wikimedia Commons, chosen daily.</p>
+  </footer>
+
+  <script type="module" src="./app.ts"></script>
+</body>
+</html>

@@ -12,6 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | `sites/insect` | Insect / arthropod of the day | (TBD) |
 | `sites/dog` | Dog breed / dog moment of the day | (TBD) |
 | `sites/nerd` | Historically significant person in technology | nerd.salo.cloud |
+| `sites/painting` | A famous public-domain painting a day (no AI) | (none yet) |
 
 Each site generates image variants per day:
 - **Grayscale 960x540** for the M5Stack PaperS3 (e-ink) and Waveshare ESP32-S3 PhotoPainter
@@ -22,7 +23,7 @@ Each site generates image variants per day:
 
 | Repo | Purpose | Tech |
 |------|---------|------|
-| **daily_picture** (this repo) | Sites: daily / insect / dog / nerd backends + frontends | Amplify Gen 2, Gemini 3, Vite |
+| **daily_picture** (this repo) | Sites: daily / insect / dog / nerd / painting backends + frontends | Amplify Gen 2, Gemini 3, Vite |
 | **[daily-picture-frames](https://github.com/eriksalo/daily-picture-frames)** | Hardware: M5Stack PaperS3 firmware, Frameo tooling, planned Waveshare PhotoPainter firmware | PlatformIO, ADB scripts |
 
 **Frame ↔ site pairing**: Each frame chooses a site via config (`SITE=daily|insect|dog|nerd`). Same firmware binary, different runtime config.
@@ -60,7 +61,7 @@ npm run build:daily       # Production build for daily site -> sites/daily/front
 npm run sandbox:daily     # Deploy daily backend to personal sandbox
 ```
 
-Replace `daily` with `insect`, `dog`, or `nerd` for the other sites.
+Replace `daily` with `insect`, `dog`, `nerd`, or `painting` for the other sites.
 
 ### Direct (per-site) commands
 From `sites/<site>/` -- the directory that *contains* `amplify/`, NOT `amplify/`
@@ -99,7 +100,7 @@ Push to GitHub triggers Amplify Hosting builds. `amplify.yml` uses the `applicat
 - `insect`: one text-free Spectra 6 render for the M5Stack Paper Color, the only display on that site. `image-papercolor.png` is the dithered panel image; `image.jpg` is the same render undithered. No grayscale and no Frameo variant.
 - `daily`: one grayscale render with the date and title baked in, for the M5Paper, the only display on that site. `image.jpg` only; no Frameo variant. `sites/daily` deploys to the `dailysite` sandbox stack (API `xx8d9x5rwh`). The older `dailypicture` stack (API `wets9esbwj`) and `dailybugframeo` have no source here and their schedules are DISABLED.
 
-Frames: M5Paper reads `daily`, Paper Color reads `insect`. Nothing reads `dog` or `nerd` from this repo's frames; they serve the Frameo kiosks.
+Frames: M5Paper reads `daily`, Paper Color reads `insect`, PhotoPainter reads `painting`. Nothing reads `dog` or `nerd` from this repo's frames; they serve the Frameo kiosks.
 
 **S3 layout** (each site has its own bucket):
 ```
@@ -151,6 +152,44 @@ generated image for the Paper Color frame. Points that are easy to get wrong:
   silently yields off-palette colours.
 - Runs in ~200ms for 600x338, well inside the Lambda budget. Failure is caught
   and logged; the day's other variants still publish.
+
+## Painting site (Waveshare PhotoPainter)
+
+`sites/painting` is the odd one out: **it generates nothing and has no Gemini
+key.** Each day `generate-daily-painting` picks a painting from
+`paintings.json`, downloads it from Wikimedia Commons and publishes:
+
+- `image-photopainter.png` - for the PhotoPainter frame (`?device=photopainter`)
+- `image.jpg` - the undithered painting, at most 1280x800, for the website
+- `metadata.json` - `title`, `artist`, `year`, `source_url`, `generated_at`
+
+Points that are easy to get wrong:
+
+- **`paintings.json` is built, not edited.** `tools/build_paintings.py` asks
+  Wikidata for the paintings of well-known painters who died before 1955
+  (public domain), ranks them by how many Wikipedia editions cover the
+  painting, drops shapes that suit no frame, and keeps 400. It starts from
+  painters because ranking every painting times the query service out, and
+  it still gets the odd 500 or 429 - it retries. Title and exclusion fixes
+  go in `TITLE_FIXES` / `EXCLUDED_ITEMS` in the script.
+- **Captions are ASCII.** The frame's fonts are 7-bit, so the script folds
+  accents when it builds the catalogue.
+- **A painting is shown whole, and the frame has two layouts for it.**
+  `photopainter.ts` sizes the picture for whichever shows more of it: beside
+  a label column (at most 590x480) or above a caption band (at most 800x420).
+  The firmware draws the label and picks the layout from the PNG's width, so
+  `SIDE_BOX` / `BAND_BOX` must match `photopainter/include/display_config.h`
+  in daily-picture-frames.
+- **The PNG holds the six pure primaries** (`PANEL_PALETTE`), because the
+  firmware reads each channel as off or full. The dither itself is the
+  insect site's method against the same measured pigment colours, which have
+  not been checked on this larger panel.
+- **No repeats until the catalogue runs out**: `state/used-paintings.json`.
+- `POST /api/generate` picks another painting for today; a body of
+  `{"id":"Q12418"}` asks for one catalogue entry by Wikidata id.
+- Wikimedia wants a `User-Agent` that says what the client is. Keep it.
+- There is no Amplify Hosting app or domain for this site yet; `amplify.yml`
+  has its entry ready. `frontend/src/app.ts` holds the API URL.
 
 ## Key Technical Constraints
 
