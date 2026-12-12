@@ -87,11 +87,14 @@ ABSOLUTE RULES FOR TEXT PLACEMENT — DO NOT VIOLATE:
 /**
  * Image prompt for the M5Stack Paper Color frame (600x400 Spectra 6 e-ink).
  *
- * This frame can render exactly six colours: black, white, yellow, red, blue,
- * green. A photorealistic macro shot is the worst possible input for it - the
- * bokeh backgrounds and subtle mid-tones dither into red/green speckle. Bold
- * flat colour with hard edges survives the palette almost intact, so this asks
- * for screen-print poster art in the panel's own colours instead.
+ * This asks for an ordinary full-colour illustration. spectra6.ts does the
+ * reduction to six pigments, dithering against the colours the glass really
+ * shows, and it needs real tones and hues to work from. Until 2026-12-12 this
+ * prompt demanded flat poster art in the six idealised palette colours; the
+ * model's "vivid blue" and "pure white" are colours the panel does not have,
+ * so that came out murky. What still matters for a 600x338 dithered picture:
+ * a large, clearly lit subject, a plain background that contrasts with it, and
+ * no fine low-contrast texture or blur, which turn into speckle.
  *
  * Note this variant carries NO baked-in text: the firmware draws its own
  * caption band (common name, scientific name, battery) in the bottom 62px, so
@@ -102,22 +105,13 @@ export function getSpectra6ImagePrompt(imagePrompt: string, commonName: string):
 
 Subject: ${commonName}.
 
-Style: Bold vintage SCREEN-PRINT / RISOGRAPH POSTER illustration. Flat areas of solid colour with crisp hard edges and confident black linework, in the tradition of mid-century natural history plates and silkscreen concert posters. Think printed poster, NOT photograph.
-
-STRICT COLOUR PALETTE - use ONLY these six colours, as flat solid fills:
-  - pure black
-  - pure white
-  - bright saturated yellow
-  - deep pure red
-  - vivid blue
-  - strong leaf green
-Every area must be one of those six flat colours. Where you need shading or texture, use visible crosshatching, stippling, or halftone dots in those same flat colours - NEVER smooth gradients, NEVER blended intermediate tones, NEVER pastels, browns, greys, oranges, purples, or teals.
+Style: A vivid, richly coloured natural history ILLUSTRATION - a painted field-guide plate with confident, clean shapes and strong, true-to-life colour. Saturated, clear hues and a full range of tones from deep shadow to bright highlight. Illustration, NOT a photograph.
 
 COMPOSITION:
-  - The specimen fills the frame boldly and is the unmistakable focus, rendered large and graphic with strong black outlines.
-  - Simple flat background: a single solid colour, or a simple bold graphic shape (a circle, a band, a leaf silhouette) in one other palette colour. High contrast against the subject.
-  - No depth of field, no bokeh, no photographic blur, no soft focus, no realistic lighting or shadows.
-  - Landscape orientation, 16:9 aspect ratio, edge-to-edge artwork.
+  - The specimen fills the frame boldly and is the unmistakable focus, rendered large, crisp and well lit, with its real colours and markings clearly readable.
+  - Simple, uncluttered background in a plain colour or a gentle gradient that contrasts strongly with the subject (light behind a dark insect, dark or strongly coloured behind a pale one). At most a single leaf, stem or flower for setting.
+  - Everything in sharp focus: no depth of field, no bokeh, no photographic blur, no haze, no busy foliage or fine background texture.
+  - Landscape orientation, 16:9 aspect ratio, edge-to-edge artwork with no border or frame.
 
 ABSOLUTELY NO TEXT: do not render any words, letters, numbers, captions, titles, labels, signatures, or watermarks anywhere in the image. The frame adds its own caption separately. The image must be pure artwork.`;
 }

@@ -147,9 +147,9 @@ export const handler = async (event?: APIGatewayProxyEventV2): Promise<void | AP
     console.log(`Selected: ${insect.common_name} (${insect.scientific_name})`);
 
     // One render a day, made for the M5Stack Paper Color (600x400 Spectra 6
-    // e-ink), which is the only display on this site. The panel has a
-    // six-colour gamut and a photoreal macro shot dithers into speckle on it,
-    // so the prompt asks for flat poster art in those colours. The artwork is
+    // e-ink), which is the only display on this site. The prompt asks for a
+    // vivid full-colour illustration with a plain background; spectra6.ts
+    // reduces it to the panel's six pigments. The artwork is
     // text-free and sized to the panel's 600x338 image area, because the
     // firmware draws its own caption band.
     const spectraPrompt = getSpectra6ImagePrompt(insect.image_prompt, insect.common_name);

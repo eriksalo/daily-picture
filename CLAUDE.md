@@ -120,20 +120,28 @@ images/YYYY-MM-DD/metadata.json          # includes frameo_image_key, papercolor
 `sites/insect/amplify/functions/generate-daily-insect/spectra6.ts` converts a
 generated image for the Paper Color frame. Points that are easy to get wrong:
 
-- **It gets its own Gemini render, not a resize of the Frameo image.** The panel
-  has a six-colour gamut (black/white/yellow/red/blue/green); a photorealistic
-  macro shot dithers into red/green speckle on it. `getSpectra6ImagePrompt()`
-  asks for flat screen-print poster art in those six colours instead, which
-  survives quantisation nearly intact.
+- **The prompt asks for a normal vivid illustration, and the code does the
+  reduction to six colours.** `getSpectra6ImagePrompt()` wants a large, sharply
+  lit subject on a plain contrasting background, with no blur or fine
+  background texture (those dither into speckle). Until 2026-12-12 it demanded
+  flat poster art in the six palette colours; that fed the dither colours the
+  panel does not have and came out murky.
 - **The variant carries no baked-in text**, unlike the grayscale and Frameo
   prompts. The firmware draws its own caption band (common name, scientific
   name, battery) in the bottom 62px of the 600x400 panel, so the artwork is the
   top 600x338 only and must be full-bleed. Baked-in text would be cropped
   mid-sentence and then covered by a second caption.
-- **We dither to M5GFX's exact palette values** (copied from `Panel_ED2208.cpp`).
-  The device maps every pixel to its nearest palette entry, so matching the
-  values exactly makes that lookup an identity map instead of a second,
-  worse-quality dithering pass.
+- **Two palettes: dither against the measured pigments, write the idealised
+  ones.** The real pigments are far darker and duller than M5GFX's names for
+  them (white is about (190,200,200), blue (5,64,158), red (135,19,0)). All
+  colour decisions use `SPECTRA6_MEASURED`: autocontrast 1%, saturation x1.4,
+  contrast x1.1, squeeze into the glass's black..white range, then serpentine
+  Floyd-Steinberg with the error clamped to +-96. The PNG is then written with
+  `SPECTRA6_PALETTE`, the exact `Panel_ED2208.cpp` values, which the firmware
+  maps one-to-one onto pigments. Never write measured colours into the PNG. So
+  the PNG looks garish on a monitor; to judge it, substitute the measured
+  colours. The method is a port of `m5papercolor/tools/make_demo_images.py` in
+  daily-picture-frames, tuned by eye on the panel - keep the two in step.
 - **PNG, not JPEG.** JPEG chroma subsampling and ringing smear a hard-dithered
   image back off-palette. Encoder settings matter: `colorType: 2`,
   `filterType: 0`, `deflateStrategy: 0` produce ~50 KB, where jimp's defaults
@@ -141,7 +149,7 @@ generated image for the Paper Color frame. Points that are easy to get wrong:
   that describes the input bitmap, which is RGBA, and making pngjs read 3 bytes
   per pixel from a 4-byte buffer shifts every channel across the image and
   silently yields off-palette colours.
-- Runs in ~400ms for 600x338, well inside the Lambda budget. Failure is caught
+- Runs in ~200ms for 600x338, well inside the Lambda budget. Failure is caught
   and logged; the day's other variants still publish.
 
 ## Key Technical Constraints
