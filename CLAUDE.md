@@ -174,12 +174,10 @@ Points that are easy to get wrong:
   go in `TITLE_FIXES` / `EXCLUDED_ITEMS` in the script.
 - **Captions are ASCII.** The frame's fonts are 7-bit, so the script folds
   accents when it builds the catalogue.
-- **A painting is shown whole, and the frame has two layouts for it.**
-  `photopainter.ts` sizes the picture for whichever shows more of it: beside
-  a label column (at most 590x480) or above a caption band (at most 800x420).
-  The firmware draws the label and picks the layout from the PNG's width, so
-  `SIDE_BOX` / `BAND_BOX` must match `photopainter/include/display_config.h`
-  in daily-picture-frames.
+- **A painting is shown whole, alone on the screen.** `photopainter.ts`
+  sizes it as large as fits in 800x480, trimming at most about 11% of one
+  dimension (`MAX_OVERFILL`), and the firmware centres it on white. There is
+  no caption on the frame; `title` / `artist` / `year` are for the website.
 - **The PNG holds the six pure primaries** (`PANEL_PALETTE`), because the
   firmware reads each channel as off or full. The dither itself is the
   insect site's method against the same measured pigment colours, which have

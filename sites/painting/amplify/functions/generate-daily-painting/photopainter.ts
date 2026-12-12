@@ -2,12 +2,10 @@
  * Picture for the Waveshare ESP32-S3-PhotoPainter: a 7.3" Spectra 6 e-ink
  * panel, 800x480, six pigments.
  *
- * Two jobs. First the layout: a painting is shown whole (or very nearly), so
- * it is sized for whichever of the frame's two layouts shows more of it -
- * beside a label column, or above a caption band. The firmware draws the
- * label itself and tells the layouts apart by the picture's width, so the
- * boxes below must match include/display_config.h in daily-picture-frames
- * (photopainter).
+ * Two jobs. First the size: a painting is shown whole (or very nearly) and
+ * as large as the panel allows, with nothing else on the screen. The firmware
+ * centres whatever it is sent, so a painting that is not the panel's shape
+ * gets white margins rather than a heavy crop.
  *
  * Then the colour: the insect site's spectra6.ts method with a lighter hand
  * on the tone. Dither against what the pigments really look like, write the
@@ -49,15 +47,11 @@ export const PIGMENTS_MEASURED: ReadonlyArray<Rgb> = [
 export const PANEL_WIDTH = 800;
 export const PANEL_HEIGHT = 480;
 
-/** Picture beside a label column: ART_SIDE_WIDTH in the firmware. */
-const SIDE_BOX = { width: 590, height: PANEL_HEIGHT };
-/** Picture above a caption band: ART_BAND_HEIGHT in the firmware. */
-const BAND_BOX = { width: PANEL_WIDTH, height: 420 };
 /**
  * How far past "fits entirely" a picture may be enlarged, losing its edges,
- * to fill its box better. 1.08 trims at most about 7% of one dimension.
+ * to fill the panel better. 1.12 trims at most about 11% of one dimension.
  */
-const MAX_OVERFILL = 1.08;
+const MAX_OVERFILL = 1.12;
 
 // Gentler than the insect site's illustration settings (1.4 / 1.1): these
 // are paintings, and the point is to recognise them.
@@ -71,21 +65,15 @@ export interface ArtSize {
   height: number;
 }
 
-function sizeInBox(width: number, height: number, box: ArtSize): ArtSize {
-  const fit = Math.min(box.width / width, box.height / height);
-  const cover = Math.max(box.width / width, box.height / height);
-  const scale = Math.min(cover, fit * MAX_OVERFILL);
-  return {
-    width: Math.min(box.width, Math.round(width * scale)),
-    height: Math.min(box.height, Math.round(height * scale)),
-  };
-}
-
 /** The size a painting of the given shape is shown at on the frame. */
 export function artSizeFor(width: number, height: number): ArtSize {
-  const side = sizeInBox(width, height, SIDE_BOX);
-  const band = sizeInBox(width, height, BAND_BOX);
-  return side.width * side.height >= band.width * band.height ? side : band;
+  const fit = Math.min(PANEL_WIDTH / width, PANEL_HEIGHT / height);
+  const cover = Math.max(PANEL_WIDTH / width, PANEL_HEIGHT / height);
+  const scale = Math.min(cover, fit * MAX_OVERFILL);
+  return {
+    width: Math.min(PANEL_WIDTH, Math.round(width * scale)),
+    height: Math.min(PANEL_HEIGHT, Math.round(height * scale)),
+  };
 }
 
 const clamp8 = (v: number): number => (v < 0 ? 0 : v > 255 ? 255 : v);
@@ -232,7 +220,7 @@ function ditherToPigments(data: Buffer, w: number, h: number, errorLimit: number
 }
 
 /**
- * Convert a painting into the frame's picture: sized for its layout,
+ * Convert a painting into the frame's picture: sized for the panel,
  * tone-fitted to what the glass can show, and dithered against the real
  * pigment colours. Returns PNG bytes containing only the six PANEL_PALETTE
  * colours, and the size chosen.
