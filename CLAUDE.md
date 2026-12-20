@@ -190,6 +190,11 @@ Points that are easy to get wrong:
   dithering (`compressToGamut`), and the nearest pigment is chosen in Oklab.
   `ERROR_LIMIT` must stay loose: a tight one blows skin tones out to white.
   The insect site's `spectra6.ts` still uses the older method.
+- **To judge the panel against a known picture**, `tools/show_test_picture.py`
+  swaps a ready-made six-colour PNG in for today's painting (`--restore` puts
+  the painting back); press KEY on the frame to fetch it. Waveshare's own
+  demo pictures and split-screen comparisons live in `tools/test-pictures/`
+  (gitignored), made from `02_SDCARD` in `waveshareteam/ESP32-S3-PhotoPainter`.
 - **The PNG holds the six pure primaries** (`PANEL_PALETTE`), because the
   firmware reads each channel as off or full. The dither itself is the
   insect site's method against the same measured pigment colours, which have
