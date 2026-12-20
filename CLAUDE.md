@@ -166,12 +166,19 @@ key.** Each day `generate-daily-painting` picks a painting from
 Points that are easy to get wrong:
 
 - **`paintings.json` is built, not edited.** `tools/build_paintings.py` asks
-  Wikidata for the paintings of well-known painters who died before 1955
-  (public domain), ranks them by how many Wikipedia editions cover the
-  painting, drops shapes that suit no frame, and keeps 400. It starts from
-  painters because ranking every painting times the query service out, and
-  it still gets the odd 500 or 429 - it retries. Title and exclusion fixes
-  go in `TITLE_FIXES` / `EXCLUDED_ITEMS` in the script.
+  Wikidata for works by painters who died before 1955 (public domain), ranks
+  them by how many Wikipedia editions cover the work, and keeps only
+  landscape shapes the frame can fill (aspect 1.19 to 2.3). Since 2026-12-20
+  it draws on three `SOURCES`, each with its own fame bar and quota: Japan
+  (prints included; at most 30 per artist so Hokusai's and Hiroshige's series
+  do not fill it), the rest of the world outside Europe and North America (at
+  most 6 per artist), and the western canon. 640 entries: 80 / 40 / 520. It
+  starts from painters because ranking every painting times the query service
+  out, and the service still fails often, so each source's result is cached in
+  `tools/.cache/` (gitignored; `--refresh` asks again). The non-western
+  sources do not constrain the item type, so things that are not a picture
+  come back (temples, a tea bowl, calligraphy): read the list after a rebuild
+  and add them to `EXCLUDED_ITEMS`. Title fixes go in `TITLE_FIXES`.
 - **Captions are ASCII.** The frame's fonts are 7-bit, so the script folds
   accents when it builds the catalogue.
 - **A painting is shown whole, alone on the screen.** `photopainter.ts`
@@ -179,7 +186,7 @@ Points that are easy to get wrong:
   dimension (`MAX_OVERFILL`), and the firmware centres it on white. There is
   no caption on the frame; `title` / `artist` / `year` are for the website.
 - **Only paintings that fill the frame are picked** (`MIN_PANEL_COVERAGE` in
-  `handler.ts`, 80% of the panel, about 165 of the 400 in the catalogue). The
+  `handler.ts`, 80% of the panel; since the 2026-12-20 rebuild every catalogue entry does). The
   frame stands in landscape; in its first week half the picks were portraits
   that covered half the screen.
 - **The conversion works in linear light** (since 2026-12-20). Scaling down
