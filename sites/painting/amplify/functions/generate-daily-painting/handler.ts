@@ -3,7 +3,7 @@ import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
 import { Jimp } from 'jimp';
 import catalogue from './paintings.json';
-import { toPhotoPainterPng } from './photopainter.js';
+import { PANEL_HEIGHT, PANEL_WIDTH, artSizeFor, toPhotoPainterPng } from './photopainter.js';
 
 const s3 = new S3Client();
 const lambdaClient = new LambdaClient();
@@ -27,7 +27,19 @@ interface Painting {
   height: number;
 }
 
-const PAINTINGS = catalogue as Painting[];
+/**
+ * The frame stands in landscape. A portrait painting shown whole fills barely
+ * half of it, with a white margin either side wider than the picture looks
+ * good in, so only paintings that cover most of the panel are shown.
+ */
+const MIN_PANEL_COVERAGE = 0.8;
+
+function fillsPanel(painting: Painting): boolean {
+  const size = artSizeFor(painting.width, painting.height);
+  return (size.width * size.height) / (PANEL_WIDTH * PANEL_HEIGHT) >= MIN_PANEL_COVERAGE;
+}
+
+const PAINTINGS = (catalogue as Painting[]).filter(fillsPanel);
 
 async function getUsed(bucket: string): Promise<string[]> {
   try {

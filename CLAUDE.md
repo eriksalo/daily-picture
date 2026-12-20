@@ -178,6 +178,18 @@ Points that are easy to get wrong:
   sizes it as large as fits in 800x480, trimming at most about 11% of one
   dimension (`MAX_OVERFILL`), and the firmware centres it on white. There is
   no caption on the frame; `title` / `artist` / `year` are for the website.
+- **Only paintings that fill the frame are picked** (`MIN_PANEL_COVERAGE` in
+  `handler.ts`, 80% of the panel, about 165 of the 400 in the catalogue). The
+  frame stands in landscape; in its first week half the picks were portraits
+  that covered half the screen.
+- **The conversion works in linear light** (since 2026-12-20). Scaling down
+  and spreading dither error both stand for light adding up, so they are done
+  on linear values; the first version did them on sRGB numbers, which made
+  mid-tones too light and the darks hazy. Colours outside what the six
+  pigments can mix are eased toward grey at the same brightness before
+  dithering (`compressToGamut`), and the nearest pigment is chosen in Oklab.
+  `ERROR_LIMIT` must stay loose: a tight one blows skin tones out to white.
+  The insect site's `spectra6.ts` still uses the older method.
 - **The PNG holds the six pure primaries** (`PANEL_PALETTE`), because the
   firmware reads each channel as off or full. The dither itself is the
   insect site's method against the same measured pigment colours, which have
